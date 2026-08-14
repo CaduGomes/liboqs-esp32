@@ -25,7 +25,7 @@ void merkle_sign(uint8_t *sig, unsigned char *root,
 
     info.wots_sig = sig;
     chain_lengths(steps, root);
-    info.wots_steps = steps;
+    info.wots_steps = (uint32_t *)steps;
 
     set_type(&tree_addr[0], SPX_ADDR_TYPE_HASHTREE);
     set_type(&info.pk_addr[0], SPX_ADDR_TYPE_WOTSPK);
