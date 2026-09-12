@@ -64,6 +64,36 @@
 #define OQS_ENABLE_SIG_slh_dsa_pure_shake_256f 1
 #define OQS_ENABLE_SIG_slh_dsa_pure_shake_256s 1
 
+// ============================================================
+// 3ª RODADA NIST (onramp de assinaturas, mai/2026) — multivariadas
+// Habilitadas para o capítulo exploratório. Parâmetros escolhidos pela
+// viabilidade de RAM no ESP32-C6 (512KB SRAM):
+//   MAYO      — só MAYO-1 e MAYO-2 (as chaves são pequenas, mas a STACK
+//               de keygen não é: 141KB e 99KB; MAYO-3/5 pedem 367/822KB)
+//   SNOVA     — 24_5_4 (pk 1016B/sig 248B) e 25_8_3 (pk 2320B/sig 165B)
+//   UOV       — SÓ ov_Ip_pkc_skc (pk 43,5KB, sk 32B). As demais têm pk de
+//               278KB a 2,8MB e sk de até 2,4MB → impossíveis no C6.
+// ============================================================
+#ifdef PQC_EXPLORE
+#define OQS_ENABLE_SIG_MAYO 1
+#define OQS_ENABLE_SIG_mayo_1 1
+#define OQS_ENABLE_SIG_mayo_2 1
+// MAYO-3 e MAYO-5 NAO CABEM no ESP32-C6 e ficam desabilitados:
+// mayo_keypair_compact aloca P[P1_LIMBS+P2_LIMBS] na STACK, e P1+P2 vale
+// 367 KB (MAYO-3) e 822 KB (MAYO-5) — contra 431 KB de RAM TOTAL do chip.
+// Medido/derivado dos parametros em mayo.h (07/set/2026). Nao e' questao de
+// ajustar stack: nao existe configuracao viavel.
+// #define OQS_ENABLE_SIG_mayo_3 1
+// #define OQS_ENABLE_SIG_mayo_5 1
+
+#define OQS_ENABLE_SIG_SNOVA 1
+#define OQS_ENABLE_SIG_snova_SNOVA_24_5_4 1
+#define OQS_ENABLE_SIG_snova_SNOVA_25_8_3 1
+
+#define OQS_ENABLE_SIG_UOV 1
+#define OQS_ENABLE_SIG_uov_ov_Ip_pkc_skc 1
+#endif  // PQC_EXPLORE
+
 // KEMs (Disable all to save space)
 // #define OQS_ENABLE_KEM_KYBER 1
 // #define OQS_ENABLE_KEM_kyber_512 1

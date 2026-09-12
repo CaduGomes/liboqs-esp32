@@ -23,6 +23,42 @@ list(APPEND srcs ${falcon_srcs})
 file(GLOB_RECURSE slhdsa_srcs "src/sig/slh_dsa/*.c")
 list(APPEND srcs ${slhdsa_srcs})
 
+# ============================================================
+# 3ª RODADA NIST — multivariadas (MAYO / SNOVA / UOV)
+# Fontes listadas EXPLICITAMENTE (não GLOB): só as variantes habilitadas em
+# oqsconfig.h entram no build. Cada variante exige flags próprias (abaixo);
+# os símbolos são namespaced pela variante, então convivem no mesmo binário.
+# Os wrappers sig_*.c só declaram os símbolos como extern → não precisam dos
+# include dirs das variantes (os .c de cada pasta acham seus headers por
+# proximidade, regra do #include "" do GCC).
+# ============================================================
+set(mayo_variants  "")
+set(snova_variants "")
+if(DEFINED ENV{PQC_EXPLORE})
+set(mayo_variants  "mayo-1;mayo-2")
+foreach(v ${mayo_variants})
+    string(REPLACE "-" "_" v_us ${v})
+    list(APPEND srcs "src/sig/mayo/sig_${v_us}.c")
+    foreach(f api arithmetic mayo params)
+        list(APPEND srcs "src/sig/mayo/pqmayo_${v}_opt/${f}.c")
+    endforeach()
+endforeach()
+
+set(snova_variants "SNOVA_24_5_4;SNOVA_25_8_3")
+foreach(v ${snova_variants})
+    list(APPEND srcs "src/sig/snova/sig_snova_${v}.c")
+    foreach(f oqs_snova snova snova_aes snova_common snova_shake)
+        list(APPEND srcs "src/sig/snova/snova_${v}_opt/${f}.c")
+    endforeach()
+endforeach()
+
+list(APPEND srcs "src/sig/uov/sig_uov_ov_Ip_pkc_skc.c")
+foreach(f blas_matrix blas_matrix_ref ov ov_keypair ov_keypair_computation
+         ov_publicmap parallel_matrix_op sign utils_hash utils_prng utils_randombytes)
+    list(APPEND srcs "src/sig/uov/pqov_ov_Ip_pkc_skc_ref/${f}.c")
+endforeach()
+endif()  # PQC_EXPLORE
+
 # Main sig/kem/stfl wrappers
 list(APPEND srcs "src/sig/sig.c")
 list(APPEND srcs "src/sig_stfl/sig_stfl.c")
@@ -70,6 +106,9 @@ copy_header("src/sig/sphincs/sig_sphincs.h")
 copy_header("src/sig/ml_dsa/sig_ml_dsa.h")
 copy_header("src/sig/falcon/sig_falcon.h")
 copy_header("src/sig/slh_dsa/sig_slh_dsa.h")
+copy_header("src/sig/mayo/sig_mayo.h")
+copy_header("src/sig/snova/sig_snova.h")
+copy_header("src/sig/uov/sig_uov.h")
 copy_header("src/sig_stfl/sig_stfl.h")
 
 copy_header("src/kem/kem.h")
@@ -104,3 +143,41 @@ file(GLOB mldsa_87_ref_srcs "src/sig/ml_dsa/pqcrystals-dilithium-standard_ml-dsa
 set_source_files_properties(${mldsa_44_ref_srcs} PROPERTIES COMPILE_FLAGS "-DDILITHIUM_MODE=2")
 set_source_files_properties(${mldsa_65_ref_srcs} PROPERTIES COMPILE_FLAGS "-DDILITHIUM_MODE=3")
 set_source_files_properties(${mldsa_87_ref_srcs} PROPERTIES COMPILE_FLAGS "-DDILITHIUM_MODE=5")
+
+
+# ── Flags por variante das multivariadas ───────────────────────────────────
+# Cada pasta compartilha os mesmos nomes de arquivo mas parametriza o esquema
+# por macro; sem isto os símbolos saem errados/duplicados.
+# MAYO-2 é o único SEM -DHAVE_STACKEFFICIENT (upstream) → usa mais stack.
+set(MAYO_FLAGS_mayo-1 "-DMAYO_VARIANT=MAYO_1 -DMAYO_BUILD_TYPE_OPT -DHAVE_RANDOMBYTES_NORETVAL -DHAVE_STACKEFFICIENT")
+set(MAYO_FLAGS_mayo-2 "-DMAYO_VARIANT=MAYO_2 -DMAYO_BUILD_TYPE_OPT -DHAVE_RANDOMBYTES_NORETVAL")
+set(MAYO_FLAGS_mayo-3 "-DMAYO_VARIANT=MAYO_3 -DMAYO_BUILD_TYPE_OPT -DHAVE_RANDOMBYTES_NORETVAL -DHAVE_STACKEFFICIENT")
+set(MAYO_FLAGS_mayo-5 "-DMAYO_VARIANT=MAYO_5 -DMAYO_BUILD_TYPE_OPT -DHAVE_RANDOMBYTES_NORETVAL -DHAVE_STACKEFFICIENT")
+foreach(v ${mayo_variants})
+    file(GLOB _v_srcs "${CMAKE_CURRENT_LIST_DIR}/src/sig/mayo/pqmayo_${v}_opt/*.c")
+    set_source_files_properties(${_v_srcs} PROPERTIES
+        COMPILE_FLAGS "${MAYO_FLAGS_${v}}"
+        INCLUDE_DIRECTORIES "${CMAKE_CURRENT_LIST_DIR}/src/sig/mayo/pqmayo_${v}_opt")
+endforeach()
+
+set(SNOVA_FLAGS_SNOVA_24_5_4 "-DOPTIMISATION=1 -Dv_SNOVA=24 -Do_SNOVA=5 -Dl_SNOVA=4 -Dsk_is_seed=1 -DPK_EXPAND_SHAKE=0 -DSNOVA_LIBOQS")
+set(SNOVA_FLAGS_SNOVA_25_8_3 "-DOPTIMISATION=1 -Dv_SNOVA=25 -Do_SNOVA=8 -Dl_SNOVA=3 -Dsk_is_seed=1 -DPK_EXPAND_SHAKE=0 -DSNOVA_LIBOQS")
+foreach(v ${snova_variants})
+    file(GLOB _v_srcs "${CMAKE_CURRENT_LIST_DIR}/src/sig/snova/snova_${v}_opt/*.c")
+    set_source_files_properties(${_v_srcs} PROPERTIES
+        COMPILE_FLAGS "${SNOVA_FLAGS_${v}}"
+        INCLUDE_DIRECTORIES "${CMAKE_CURRENT_LIST_DIR}/src/sig/snova/snova_${v}_opt")
+endforeach()
+
+file(GLOB _uov_srcs "${CMAKE_CURRENT_LIST_DIR}/src/sig/uov/pqov_ov_Ip_pkc_skc_ref/*.c")
+# (inofensivo quando PQC_EXPLORE está off: os arquivos não estão em ${srcs})
+set_source_files_properties(${_uov_srcs} PROPERTIES
+    # _MALLOC_: sk_t (237.896 B) e pk_t (278 KB) vão para o HEAP em vez da
+    # stack — sem isto, ov_expand_and_sign/verify estouram qualquer stack do C6.
+    # _SAVE_MEMORY_ NÃO pode ser usado: ov_publicmap_pkc() é declarado em ov.h
+    # mas não tem definição nesta variante do liboqs (erro de link).
+    # Consequência: UOV precisa de ~278 KB de HEAP no pico, o que é
+    # INCOMPATÍVEL com a stack de 320 KB que o MAYO exige. Por isso UOV tem
+    # perfil de build próprio (make pqc-explore-uov / sdkconfig.explore-uov).
+    COMPILE_FLAGS "-D_OV256_112_44 -D_OV_PKC_SKC -D_UTILS_OQS_ -D_MALLOC_"
+    INCLUDE_DIRECTORIES "${CMAKE_CURRENT_LIST_DIR}/src/sig/uov/pqov_ov_Ip_pkc_skc_ref")
